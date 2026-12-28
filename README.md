@@ -29,7 +29,7 @@ The plugin was designed for the Original Prusa MK4S. Check what these commands m
 | Timeout in minutes | 10 | Waits 3–60 minutes for another command from the print file. |
 | Request an emergency stop | Off | Requests `M112` once if the same job is still printing at timeout. |
 | Notification title | Blank | Replaces the default title on OctoPrint popups and ntfy alerts with up to 80 characters, such as `OctoPrint Leveling Timeout`. |
-| Push notifications | Off | Sends alerts and a one-time test message through ntfy.sh when enabled. |
+| Push notifications | Off | Sends alerts and test messages through ntfy.sh at high priority (4). Enabling push sends one test automatically. |
 
 Alerts appear in the OctoPrint web interface and in `octoprint.log`. If OctoPrint reports that the job is paused or pausing at timeout, the plugin only sends an alert, even when the emergency stop is enabled.
 

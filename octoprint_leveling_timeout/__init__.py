@@ -10,7 +10,7 @@ import octoprint.plugin
 
 __plugin_name__ = "OctoPrint-Leveling-Timeout"
 __plugin_pythoncompat__ = ">=3.8,<4"
-__plugin_version__ = "1.0.1"
+__plugin_version__ = "1.0.2"
 
 _P1 = re.compile(r"(?:^|\s)P0*1(?=\s|$|[A-Z])", re.I)
 _END = {"PrintDone", "PrintFailed", "PrintCancelled", "PrintCancelling",
@@ -193,7 +193,7 @@ class LevelingPlugin(octoprint.plugin.SettingsPlugin, octoprint.plugin.TemplateP
         if push and self._settings.get_boolean(["push"]):
             topic = self._settings.get(["topic"])
             if isinstance(topic, str) and re.fullmatch(r"leveling-[0-9a-f]{32}", topic):
-                threading.Thread(target=self._push, args=(topic, text, warning, title),
+                threading.Thread(target=self._push, args=(topic, text, title),
                                  name=f"{__plugin_name__}-Push", daemon=True).start()
         self._popup(text, warning, title)
 
@@ -205,7 +205,7 @@ class LevelingPlugin(octoprint.plugin.SettingsPlugin, octoprint.plugin.TemplateP
         except Exception:
             self._logger.exception("Could not display the OctoPrint notification")
 
-    def _push(self, topic, text, warning, title):
+    def _push(self, topic, text, title):
         # Fixed endpoint, no redirects and no file names, URLs or API keys.
         connection = None
         try:
@@ -216,7 +216,7 @@ class LevelingPlugin(octoprint.plugin.SettingsPlugin, octoprint.plugin.TemplateP
                 header = header.encode("utf-8")
             connection.request("POST", "/" + topic, body=text.encode("utf-8"),
                                headers={"Title": header,
-                                        "Priority": "4" if warning else "3",
+                                        "Priority": "4",
                                         "Content-Type": "text/plain; charset=utf-8"})
             if not 200 <= connection.getresponse().status < 300:
                 raise RuntimeError("push failed")

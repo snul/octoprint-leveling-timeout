@@ -307,7 +307,10 @@ class NotificationChecks(unittest.TestCase):
             self.assertIn(b"Test notification", self.connection.request.call_args.kwargs["body"])
             self.assertEqual(self.settings["title"], "OctoPrint Leveling Timeout")
             self.assertEqual(self.popup.call_args.args[1]["title"], "OctoPrint Leveling Timeout")
-            self.assertEqual(self.connection.request.call_args.kwargs["headers"]["Title"], "OctoPrint Leveling Timeout")
+            headers = self.connection.request.call_args.kwargs["headers"]
+            self.assertEqual(headers["Title"], "OctoPrint Leveling Timeout")
+            self.assertEqual(headers["Priority"], "4")
+            self.assertFalse(self.popup.call_args.args[1]["warning"])
             self.assert_private()
 
     def test_settings_cannot_override_topic(self):
@@ -347,7 +350,7 @@ class NotificationChecks(unittest.TestCase):
         self.p.on_api_command("test", {"title": " L2 ", "push": True})
         headers = self.connection.request.call_args.kwargs["headers"]
         self.assertEqual(headers["Title"], "L2")
-        self.assertEqual(headers["Priority"], "3")
+        self.assertEqual(headers["Priority"], "4")
         self.assertEqual(self.popup.call_args.args[1]["title"], "L2")
         self.p._notify("Timeout.")
         self.assertEqual(self.connection.request.call_args.kwargs["headers"]["Title"], "OctoPrint Leveling Timeout")
