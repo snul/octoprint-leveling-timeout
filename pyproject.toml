@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "OctoPrint-Leveling-Timeout"
-version = "1.0.0"
+version = "1.0.1"
 description = "Monitor mesh bed leveling in OctoPrint and send an alert or request an emergency stop if probing stalls."
 readme = "README.md"
 requires-python = ">=3.8,<4"

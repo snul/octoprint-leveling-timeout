@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 octoprint = types.ModuleType("octoprint")
 octoprint.plugin = types.ModuleType("octoprint.plugin")
 for name in ("SettingsPlugin", "TemplatePlugin", "StartupPlugin", "ShutdownPlugin",
-             "AssetPlugin", "EventHandlerPlugin"):
+             "AssetPlugin", "EventHandlerPlugin", "SimpleApiPlugin"):
     setattr(octoprint.plugin, name, type(name, (), {}))
 with patch.dict(sys.modules, {"octoprint": octoprint, "octoprint.plugin": octoprint.plugin}):
     import octoprint_leveling_timeout as plugin
@@ -172,7 +172,8 @@ class ProbeChecks(unittest.TestCase):
 
     def test_default_settings(self):
         st = self.p.get_settings_defaults()
-        self.assertEqual(st, {"minutes": 10, "emergency": False, "push": False, "topic": ""})
+        self.assertEqual(st, {"minutes": 10, "emergency": False, "push": False,
+                              "topic": "", "title": ""})
 
     def test_next_probe_restarts(self):
         self.send()
@@ -230,7 +231,7 @@ class ProbeChecks(unittest.TestCase):
 
     def test_plugin_name_and_settings_title(self):
         self.assertEqual(plugin.__plugin_name__, "OctoPrint-Leveling-Timeout")
-        self.assertEqual(self.p.get_template_configs()[0]["name"], plugin.__plugin_name__)
+        self.assertEqual(self.p.get_template_configs()[0]["name"], "Leveling Timeout")
 
     def test_initialization(self):
         plugin.__plugin_load__()
@@ -300,10 +301,13 @@ class NotificationChecks(unittest.TestCase):
                           create=True, side_effect=save_settings):
             self.p.on_settings_save({"minutes": "15", "push": False})
             self.https.assert_not_called()
-            self.p.on_settings_save({"push": True})
+            self.p.on_settings_save({"push": True, "title": "  OctoPrint Leveling Timeout  "})
             self.p.on_settings_save({"push": True, "minutes": "20"})
             self.connection.request.assert_called_once()
             self.assertIn(b"Test notification", self.connection.request.call_args.kwargs["body"])
+            self.assertEqual(self.settings["title"], "OctoPrint Leveling Timeout")
+            self.assertEqual(self.popup.call_args.args[1]["title"], "OctoPrint Leveling Timeout")
+            self.assertEqual(self.connection.request.call_args.kwargs["headers"]["Title"], "OctoPrint Leveling Timeout")
             self.assert_private()
 
     def test_settings_cannot_override_topic(self):
@@ -317,9 +321,65 @@ class NotificationChecks(unittest.TestCase):
         self.p._notify("Check the printer.")
         self.https.assert_not_called()
         self.popup.assert_called_once_with(
-            "leveling_timeout", {"message": "Check the printer.", "warning": True}
+            "leveling_timeout", {"message": "Check the printer.", "warning": True, "title": ""}
         )
         self.assert_private()
+
+    def test_manual_test_is_admin_only_and_cannot_enable_push(self):
+        self.assertTrue(self.p.is_api_adminonly())
+        self.assertTrue(self.p.is_api_protected())
+        self.assertIn("test", self.p.get_api_commands())
+        self.settings["emergency"] = True
+        self.p._printer = Mock()
+        self.p.on_api_command("test", {"title": "OctoPrint Leveling Timeout", "push": True})
+        self.https.assert_not_called()
+        self.assertFalse(self.p._printer.mock_calls)
+        self.popup.assert_called_once()
+        notice = self.popup.call_args.args[1]
+        self.assertEqual(notice["title"], "OctoPrint Leveling Timeout")
+        self.assertFalse(notice["warning"])
+        self.assertIn("Test notification", notice["message"])
+        self.assertFalse(self.settings["push"])
+        self.assertEqual(self.settings["title"], "")
+
+    def test_manual_test_previews_title_without_changing_alerts(self):
+        self.settings.update(push=True, title="OctoPrint Leveling Timeout")
+        self.p.on_api_command("test", {"title": " L2 ", "push": True})
+        headers = self.connection.request.call_args.kwargs["headers"]
+        self.assertEqual(headers["Title"], "L2")
+        self.assertEqual(headers["Priority"], "3")
+        self.assertEqual(self.popup.call_args.args[1]["title"], "L2")
+        self.p._notify("Timeout.")
+        self.assertEqual(self.connection.request.call_args.kwargs["headers"]["Title"], "OctoPrint Leveling Timeout")
+        self.assertEqual(self.popup.call_args.args[1]["title"], "OctoPrint Leveling Timeout")
+        self.assert_private()
+
+    def test_unchecked_push_keeps_manual_test_local(self):
+        self.settings.update(push=True, title="OctoPrint Leveling Timeout")
+        self.p.on_api_command("test", {"push": False})
+        self.https.assert_not_called()
+        self.assertEqual(self.popup.call_args.args[1]["title"], "OctoPrint Leveling Timeout")
+        self.assertTrue(self.settings["push"])
+
+    def test_empty_or_invalid_title_uses_defaults(self):
+        self.settings.update(push=True, title="OctoPrint Leveling Timeout")
+        for title in ("", "  ", "OctoPrint Leveling Timeout\r\nPriority: 5", "OctoPrint Leveling Timeout\x00", ["OctoPrint Leveling Timeout"]):
+            with self.subTest(title=title):
+                self.p.on_api_command("test", {"title": title})
+                self.assertEqual(self.popup.call_args.args[1]["title"], "")
+                headers = self.connection.request.call_args.kwargs["headers"]
+                self.assertEqual(headers["Title"], plugin.__plugin_name__)
+
+    def test_utf8_title_is_bounded_and_preserved_on_push_failure(self):
+        self.settings.update(push=True, title="Drucker Süd " + "x" * 100)
+        self.connection.getresponse.return_value.status = 500
+        self.p._notify("Timeout.")
+        expected = self.settings["title"][:80]
+        headers = self.connection.request.call_args.kwargs["headers"]
+        self.assertEqual(headers["Title"], expected.encode("utf-8"))
+        self.assertEqual(self.popup.call_count, 2)
+        for call in self.popup.call_args_list:
+            self.assertEqual(call.args[1]["title"], expected)
 
     def test_push_is_utf8_post_to_ntfy(self):
         self.settings["push"] = True

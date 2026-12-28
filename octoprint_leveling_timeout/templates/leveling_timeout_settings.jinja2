@@ -4,16 +4,16 @@
   <div class="control-group">
     <label class="control-label" for="leveling_timeout_minutes">Timeout in minutes</label>
     <div class="controls">
-      <input class="input-small" id="leveling_timeout_minutes" type="number" min="3" max="60" step="1" data-bind="value: settings.plugins.leveling_timeout.minutes">
+      <input class="input-small" id="leveling_timeout_minutes" type="number" min="3" max="60" step="1" data-bind="value: settings.minutes">
       <span class="help-inline">Choose 3 to 60 minutes. The default is 10.</span>
     </div>
   </div>
   <label class="checkbox">
-    <input type="checkbox" data-bind="checked: settings.plugins.leveling_timeout.emergency">
+    <input type="checkbox" data-bind="checked: settings.emergency">
     <strong>Request an emergency stop (M112) on timeout</strong>
   </label>
   <p class="muted">Leave this off to receive alerts only. If OctoPrint reports that the job is paused or pausing, the plugin only sends an alert.</p>
-  <div class="alert" data-bind="visible: settings.plugins.leveling_timeout.emergency">
+  <div class="alert" data-bind="visible: settings.emergency">
     <strong>An emergency stop ends the print.</strong> Slow probing or a stalled connection can also trigger a timeout.
     OctoPrint disconnects after requesting M112. Check the heaters at the printer. A disconnect alone does not confirm that they turned off.
     Restart the printer after an emergency stop.
@@ -21,16 +21,24 @@
   <hr>
   <h4>Notifications</h4>
   <p>Alerts appear in the OctoPrint web interface and in <code>octoprint.log</code>.</p>
-  <div data-bind="if: settings.plugins.leveling_timeout.topic">
+  <div class="control-group">
+    <label class="control-label" for="leveling_timeout_title">Notification title</label>
+    <div class="controls form-inline">
+      <input id="leveling_timeout_title" type="text" maxlength="80" placeholder="e.g. OctoPrint Leveling Timeout" data-bind="textInput: settings.title">
+      <button type="button" class="btn" data-bind="visible: isAdmin, click: testNotification, disable: testing">Send test notification</button>
+      <p class="help-block">Used for OctoPrint popups and ntfy alerts. Leave blank for the default title.</p>
+    </div>
+  </div>
+  <div data-bind="if: settings.topic">
     <label class="checkbox">
-      <input type="checkbox" data-bind="checked: settings.plugins.leveling_timeout.push">
+      <input type="checkbox" data-bind="checked: settings.push">
       Send push notifications through ntfy.sh
     </label>
-    <div data-bind="visible: settings.plugins.leveling_timeout.push">
-      <p>Subscribe to this topic in the ntfy app before saving. Enabling push notifications sends one test message.</p>
+    <div data-bind="visible: settings.push">
+      <p>Subscribe to this topic in the ntfy app before saving. When you first enable push, saving sends a test. Use the button above for later tests.</p>
       <label for="leveling_timeout_topic">ntfy.sh topic</label>
-      <input id="leveling_timeout_topic" type="text" class="input-block-level" readonly data-bind="value: settings.plugins.leveling_timeout.topic">
-      <p class="muted">Keep this topic out of screenshots and public posts. Anyone who knows it can read and publish messages. Only short status messages are sent to ntfy.sh.</p>
+      <input id="leveling_timeout_topic" type="text" class="input-block-level" readonly data-bind="value: settings.topic">
+      <p class="muted">Keep this topic out of screenshots and public posts. Anyone who knows it can read and publish messages. ntfy.sh receives the notification title and status message.</p>
     </div>
   </div>
   <hr>

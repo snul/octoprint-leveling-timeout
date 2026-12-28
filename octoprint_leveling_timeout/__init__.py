@@ -10,16 +10,24 @@ import octoprint.plugin
 
 __plugin_name__ = "OctoPrint-Leveling-Timeout"
 __plugin_pythoncompat__ = ">=3.8,<4"
-__plugin_version__ = "1.0.0"
+__plugin_version__ = "1.0.1"
 
 _P1 = re.compile(r"(?:^|\s)P0*1(?=\s|$|[A-Z])", re.I)
 _END = {"PrintDone", "PrintFailed", "PrintCancelled", "PrintCancelling",
         "Disconnected", "Disconnecting", "Error", "Connecting"}
 
 
+def _clean_title(value):
+    # Keep the ntfy Title header on a single line, including for API requests.
+    if not isinstance(value, str) or not value.isprintable():
+        return ""
+    return value.strip()[:80].rstrip()
+
+
 class LevelingPlugin(octoprint.plugin.SettingsPlugin, octoprint.plugin.TemplatePlugin,
                      octoprint.plugin.StartupPlugin, octoprint.plugin.ShutdownPlugin,
-                     octoprint.plugin.AssetPlugin, octoprint.plugin.EventHandlerPlugin):
+                     octoprint.plugin.AssetPlugin, octoprint.plugin.EventHandlerPlugin,
+                     octoprint.plugin.SimpleApiPlugin):
     def __init__(self):
         self._lock = threading.Lock()
         self._stop = threading.Event()
@@ -30,7 +38,7 @@ class LevelingPlugin(octoprint.plugin.SettingsPlugin, octoprint.plugin.TemplateP
         self._progress = None
 
     def get_settings_defaults(self):
-        return dict(minutes=10, emergency=False, push=False, topic="")
+        return dict(minutes=10, emergency=False, push=False, topic="", title="")
 
     def get_settings_restricted_paths(self):
         return {"admin": [["topic"]]}
@@ -39,10 +47,27 @@ class LevelingPlugin(octoprint.plugin.SettingsPlugin, octoprint.plugin.TemplateP
         return {"emergency": True, "push": True}
 
     def get_template_configs(self):
-        return [dict(type="settings", name=__plugin_name__, custom_bindings=False)]
+        return [dict(type="settings", name="Leveling Timeout", custom_bindings=True)]
+
+    def is_template_autoescaped(self):
+        return True
 
     def get_assets(self):
         return {"js": ["js/leveling.js"]}
+
+    def is_api_adminonly(self):
+        return True
+
+    def is_api_protected(self):
+        return True
+
+    def get_api_commands(self):
+        return {"test": []}
+
+    def on_api_command(self, command, data):
+        if command == "test":
+            self._notify("Test notification from Leveling Timeout.", warning=False,
+                         title=data.get("title"), push=data.get("push", True) is True)
 
     def _minutes(self):
         try:
@@ -54,6 +79,8 @@ class LevelingPlugin(octoprint.plugin.SettingsPlugin, octoprint.plugin.TemplateP
     def on_settings_save(self, data):
         was_on = self._settings.get_boolean(["push"])
         clean = {k: v for k, v in data.items() if k in ("push", "emergency", "minutes")}
+        if "title" in data:
+            clean["title"] = _clean_title(data["title"])
         if "minutes" in clean:
             try:
                 n = int(clean["minutes"])
@@ -159,29 +186,36 @@ class LevelingPlugin(octoprint.plugin.SettingsPlugin, octoprint.plugin.TemplateP
             self._notify(intro + "M112 requested. Heater shutdown is unconfirmed. "
                          "Check the heaters at the printer. Restart after an emergency stop.")
 
-    def _notify(self, text, warning=True):
+    def _notify(self, text, warning=True, *, title=None, push=True):
         (self._logger.warning if warning else self._logger.info)(text)
-        if self._settings.get_boolean(["push"]):
+        title = _clean_title(self._settings.get(["title"]) if title is None else title)
+        # A test can opt out of push, but cannot enable it before settings are saved.
+        if push and self._settings.get_boolean(["push"]):
             topic = self._settings.get(["topic"])
             if isinstance(topic, str) and re.fullmatch(r"leveling-[0-9a-f]{32}", topic):
-                threading.Thread(target=self._push, args=(topic, text, warning),
+                threading.Thread(target=self._push, args=(topic, text, warning, title),
                                  name=f"{__plugin_name__}-Push", daemon=True).start()
-        self._popup(text, warning)
+        self._popup(text, warning, title)
 
-    def _popup(self, text, warning):
+    def _popup(self, text, warning, title):
         try:
-            self._plugin_manager.send_plugin_message(self._identifier,
-                                                      dict(message=text, warning=warning))
+            self._plugin_manager.send_plugin_message(
+                self._identifier, dict(message=text, warning=warning, title=title)
+            )
         except Exception:
             self._logger.exception("Could not display the OctoPrint notification")
 
-    def _push(self, topic, text, warning):
+    def _push(self, topic, text, warning, title):
         # Fixed endpoint, no redirects and no file names, URLs or API keys.
         connection = None
         try:
             connection = http.client.HTTPSConnection("ntfy.sh", timeout=8)
+            # http.client encodes string headers as Latin-1. ntfy expects UTF-8.
+            header = title or __plugin_name__
+            if not header.isascii():
+                header = header.encode("utf-8")
             connection.request("POST", "/" + topic, body=text.encode("utf-8"),
-                               headers={"Title": __plugin_name__,
+                               headers={"Title": header,
                                         "Priority": "4" if warning else "3",
                                         "Content-Type": "text/plain; charset=utf-8"})
             if not 200 <= connection.getresponse().status < 300:
@@ -189,7 +223,7 @@ class LevelingPlugin(octoprint.plugin.SettingsPlugin, octoprint.plugin.TemplateP
         except Exception:
             error = "Could not send the notification to ntfy.sh. Check your connection and ntfy settings."
             self._logger.warning(error)
-            self._popup(error, True)
+            self._popup(error, True, title)
         finally:
             if connection is not None:
                 connection.close()

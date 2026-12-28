@@ -18,7 +18,7 @@ The plugin was designed for the Original Prusa MK4S. Check what these commands m
 
 1. Download the source ZIP. Leave it zipped.
 2. With the printer idle, open **Settings → Plugin Manager → Get More** in OctoPrint. Install the ZIP from a local file and restart OctoPrint.
-3. Open **Settings → OctoPrint-Leveling-Timeout**. Leave the emergency stop disabled for the first test.
+3. Open **Settings → Leveling Timeout**. Leave the emergency stop disabled for the first test.
 4. Start a familiar print and watch it complete bed leveling. Look for `G29 detected. Next file command sent after` in `octoprint.log`. If this entry is missing, check the start G-code and confirm that OctoPrint is streaming the file.
 5. Choose a timeout comfortably longer than the longest normal probing cycle you observe. Change settings between prints, since they also apply to a running timer.
 
@@ -28,9 +28,12 @@ The plugin was designed for the Original Prusa MK4S. Check what these commands m
 | --- | --- | --- |
 | Timeout in minutes | 10 | Waits 3–60 minutes for another command from the print file. |
 | Request an emergency stop | Off | Requests `M112` once if the same job is still printing at timeout. |
+| Notification title | Blank | Replaces the default title on OctoPrint popups and ntfy alerts with up to 80 characters, such as `OctoPrint Leveling Timeout`. |
 | Push notifications | Off | Sends alerts and a one-time test message through ntfy.sh when enabled. |
 
 Alerts appear in the OctoPrint web interface and in `octoprint.log`. If OctoPrint reports that the job is paused or pausing at timeout, the plugin only sends an alert, even when the emergency stop is enabled.
+
+As an administrator, click **Send test notification** to preview the title in connected OctoPrint browsers before saving. The test also goes to ntfy if push notifications are already enabled and the box is still checked. Testing leaves the printer and timer alone. Save the settings to use the title for future alerts.
 
 ## How detection works
 
@@ -54,7 +57,7 @@ An emergency stop can end a healthy print if the timer is too short. OctoPrint c
 
 The plugin generates a random topic locally for each installation. Anyone who knows the topic can read or publish messages on it. Keep it out of screenshots and issue reports. Copying an OctoPrint configuration can copy the topic as well.
 
-Push notifications are opt-in. When enabled, the plugin sends a short status message over HTTPS to ntfy.sh. The service receives the topic name and the connection's public IP address. Messages contain no print filenames, camera images, G-code files or OctoPrint credentials. The plugin does not accept commands from ntfy.
+Push notifications are opt-in. When enabled, the plugin sends the notification title and a short status message over HTTPS to ntfy.sh. Choose a title you are comfortable sharing with subscribers. The service receives the topic name and the connection's public IP address. The plugin does not include print filenames, camera images, G-code files or OctoPrint credentials, and it does not accept commands from ntfy.
 
 ## Run the tests
 
