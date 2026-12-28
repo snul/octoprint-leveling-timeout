@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "OctoPrint-Leveling-Timeout"
+version = "1.0.0"
+description = "Monitor mesh bed leveling in OctoPrint and send an alert or request an emergency stop if probing stalls."
+readme = "README.md"
+requires-python = ">=3.8,<4"
+dependencies = []
+
+[project.entry-points."octoprint.plugin"]
+leveling_timeout = "octoprint_leveling_timeout"
+
+[tool.setuptools]
+packages = ["octoprint_leveling_timeout"]
+
+[tool.setuptools.package-data]
+octoprint_leveling_timeout = ["templates/*.jinja2", "static/js/*.js"]
